@@ -1,0 +1,46 @@
+#!/bin/bash
+
+#SBATCH --job-name=llama4_scout_xyz_coding
+#SBATCH --time=3:00:00
+#SBATCH --partition=nvgpu
+#SBATCH --constraint=GPU_SKU:H200_SXM
+#SBATCH --nodes=1
+#SBATCH --ntasks=4
+#SBATCH --gpus=4
+#SBATCH --mem=500GB
+#SBATCH --mail-type=ALL
+#SBATCH --output=%x_%j.out
+
+if [ -z "$LLAMA_SETUP_CODE_LOCATION" ]; then
+  LLAMA_SETUP_CODE_LOCATION="${HOME}/code"
+fi
+
+llama_env="llama-4-setup"
+utility_script="${LLAMA_SETUP_CODE_LOCATION}/llama-4-setup/benchmarking_setup/utilities.sh"
+task_script="${1:-${HOME}/code/darksky_xyz_coding/run_xyz_coding_q7.py}"
+num_gpus=4
+
+my_job_header
+
+module purge
+source ~/.bashrc
+source "$utility_script"
+system_conda activate "${llama_env}"
+
+set -x
+
+start=$(date +%s)
+
+export TMPDIR=$(mktemp -d)
+echo "Temp dir: ${TMPDIR}"
+
+MASTER_PORT=$(shuf -i 29501-39999 -n 1)
+
+torchrun \
+  --nproc_per_node=$num_gpus \
+  --master_port=$MASTER_PORT \
+  "$task_script"
+
+stop=$(date +%s)
+seconds=$((stop-start))
+echo "torchrun time: ${seconds} seconds"
